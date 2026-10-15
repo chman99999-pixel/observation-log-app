@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   if (!activity) return res.status(400).json({ error: '활동내용을 입력해주세요.' });
 
   const MODEL_MAP = {
-    'haiku': 'claude-haiku-4-5-20251001',
+    'haiku': 'claude-haiku-5-5',
     'sonnet': 'claude-sonnet-4-6'
   };
   const selectedModel = MODEL_MAP[model] || MODEL_MAP['haiku'];
@@ -157,6 +157,8 @@ ${activity}
 
 위 내용을 규칙에 맞게 관찰일지로 작성해주세요. 다른 설명 없이 요청된 형식대로만 출력하세요.`;
 
+  const isHaiku55 = selectedModel === 'claude-haiku-5-5';
+
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -167,13 +169,21 @@ ${activity}
       },
       body: JSON.stringify({
         model: selectedModel,
-        max_tokens: 1000,
+        // 하이쿠 5.5는 생각(thinking)이 기본으로 켜져 있고 그 분량도 max_tokens에 포함된다.
+        // 생각 깊이를 low로 낮춰 비용·속도를 유지하고, 한도는 넉넉히 잡아 일지가 잘리지 않게 한다.
+        max_tokens: isHaiku55 ? 4000 : 1000,
+        ...(isHaiku55 && { output_config: { effort: 'low' } }),
         messages: [{ role: "user", content: prompt }]
       })
     });
     const data = await response.json();
     if (data.error) return res.status(500).json({ error: data.error.message });
-    return res.status(200).json({ result: data.content?.[0]?.text?.trim() || '' });
+    if (data.stop_reason === 'refusal') {
+      return res.status(500).json({ error: '일지를 생성하지 못했습니다. 메모 내용을 조금 바꿔 다시 시도해주세요.' });
+    }
+    // 생각(thinking) 블록이 앞에 올 수 있으므로 첫 블록이 아니라 텍스트 블록을 찾아 읽는다
+    const textBlock = (data.content || []).find(b => b.type === 'text');
+    return res.status(200).json({ result: textBlock?.text?.trim() || '' });
   } catch (error) {
     return res.status(500).json({ error: '서버 오류: ' + error.message });
   }
