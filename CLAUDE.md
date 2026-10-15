@@ -32,14 +32,14 @@ observation-log-app/
 ```javascript
 const MODEL_MAP = {
   'haiku': 'claude-haiku-5-5',
-  'sonnet': 'claude-sonnet-4-6'
+  'sonnet': 'claude-sonnet-5-5'
 };
 ```
 - 프론트엔드에서 'haiku' 또는 'sonnet' 키를 전송하면 MODEL_MAP에서 변환
-- 하이쿠 5.5(2026-10 교체): 생각(thinking)이 기본으로 켜져 있음 → `output_config.effort: 'low'`, `max_tokens: 4000`
+- 하이쿠 5.5·소넷 5.5(2026-10 교체): 생각(thinking)이 기본으로 켜져 있음 → `output_config.effort: 'low'`, `max_tokens: 4000`
   - 응답 첫 블록이 생각 블록일 수 있어 `content`에서 `type === 'text'` 블록을 찾아 읽음 (`content[0].text` 금지)
   - 생각을 끄면(`thinking: disabled`) 빠르지만 메모에 없는 내용을 지어내고 글자 수를 크게 넘겨 채택하지 않음
-- 소넷은 아직 4.6 유지 (5.5 교체 시 `thinking: disabled`는 400 에러 — `between_tools` 사용 필요)
+- 소넷 5.5는 `thinking: disabled`가 400 에러 — 생각을 꺼야 하면 `between_tools` 사용 (현재는 켠 상태로 사용)
 
 ## 수정 이력 (2026-03-16)
 1. **모델 ID 오류 수정**: `claude-sonnet-4-6-20250514` (잘못됨) → `claude-sonnet-4-6`

@@ -19,7 +19,7 @@ export default async function handler(req, res) {
 
   const MODEL_MAP = {
     'haiku': 'claude-haiku-5-5',
-    'sonnet': 'claude-sonnet-4-6'
+    'sonnet': 'claude-sonnet-5-5'
   };
   const selectedModel = MODEL_MAP[model] || MODEL_MAP['haiku'];
 
@@ -157,7 +157,8 @@ ${activity}
 
 위 내용을 규칙에 맞게 관찰일지로 작성해주세요. 다른 설명 없이 요청된 형식대로만 출력하세요.`;
 
-  const isHaiku55 = selectedModel === 'claude-haiku-5-5';
+  // 생각(thinking)이 기본으로 켜진 5.5 세대 모델
+  const isGen55 = ['claude-haiku-5-5', 'claude-sonnet-5-5'].includes(selectedModel);
 
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -169,10 +170,10 @@ ${activity}
       },
       body: JSON.stringify({
         model: selectedModel,
-        // 하이쿠 5.5는 생각(thinking)이 기본으로 켜져 있고 그 분량도 max_tokens에 포함된다.
+        // 5.5 세대는 생각(thinking)이 기본으로 켜져 있고 그 분량도 max_tokens에 포함된다.
         // 생각 깊이를 low로 낮춰 비용·속도를 유지하고, 한도는 넉넉히 잡아 일지가 잘리지 않게 한다.
-        max_tokens: isHaiku55 ? 4000 : 1000,
-        ...(isHaiku55 && { output_config: { effort: 'low' } }),
+        max_tokens: isGen55 ? 4000 : 1000,
+        ...(isGen55 && { output_config: { effort: 'low' } }),
         messages: [{ role: "user", content: prompt }]
       })
     });
