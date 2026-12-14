@@ -119,6 +119,8 @@ test('사진 2장 요청은 사진을 먼저, 지시문을 나중에 담아 보�
   // 소제목을 그대로 활동명 자리에 넣으면 기호가 섞인 제목이 문장에 그대로 들어가 어색하므로, 자연스러운 문장으로 풀어 쓰게 한다
   assert.match(text, /그대로 옮겨 붙이지 말고/);
   assert.doesNotMatch(text, /활동명에는 프로그램 소제목을 씁니다/);
+  // 일지에 '사진에는 ~이 보이지 않았습니다', '특이사항은 없었습니다' 같은 입력 자료 이야기가 들어가지 않게 한다
+  assert.match(text, /입력 자료 자체는 일지에 쓰지 마세요/);
   assert.doesNotMatch(text, /입력된 활동 내용/);
   assert.doesNotMatch(text, /undefined|null/);
 });
