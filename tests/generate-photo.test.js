@@ -135,6 +135,18 @@ test('소제목 앞에 붙은 장소 이름은 "~에서"로 풀어 쓰게 한다
   assert.match(text, /\*\*프로그램 소제목:\*\*\n국립생태원-열대기후 전시관람 및 체험\n/);
 });
 
+test('사진 모드는 소제목·특이사항을 중심으로 쓰고 사진은 참고만 하게 한다', async () => {
+  // 사진 속 장면(배경, 손 위치, 시선 등)을 자세히 풀어 쓰면 소제목과 동떨어진 이상한 내용이 나와, 사진은 보조 자료로만 쓰게 한다
+  await call(photoBody());
+  const text = sentText();
+  assert.match(text, /소제목과 특이사항을 중심으로, 첨부한 활동 사진은 참고만/);
+  assert.match(text, /사진 속 장면을 자세히 묘사하지 마세요/);
+  assert.match(text, /글자 수를 채우려고 사진 속 모습을 늘어놓거나, 입력에 없는 사람\(관찰자 등\)·행동·평가나 앞뒤 상황을 지어내지 마세요/);
+  assert.match(text, /사진 속 장소·활동이 소제목과 다르게 보이면 사진 내용은 쓰지 말고/);
+  assert.match(text, /사진 속 모습을 '~을 마친 뒤에도'처럼 활동이 끝난 뒤의 일로 옮겨 쓰지 마세요/);
+  assert.doesNotMatch(text, /첨부한 활동 사진과 아래 프로그램 소제목·특이사항을 바탕으로/);
+});
+
 test('특이사항을 비우면 (없음)으로 보낸다', async () => {
   for (const notes of ['', '   ', undefined, null]) {
     const res = await call(photoBody({ notes }));
@@ -154,6 +166,7 @@ test('사진 모드에서도 관리자 설정 모델(sonnet)과 처리사항·�
 test('생동감 서술형은 특이사항에 적힌 말만 인용하도록 보정한다', async () => {
   await call(photoBody({ tone: 'vivid' }));
   assert.match(sentText(), /직접 인용은 특이사항에 이용자가 실제로 한 말이 적혀 있을 때만/);
+  assert.match(sentText(), /생동감은 사진 속 장면 묘사가 아니라 활동 흐름으로/);
 });
 
 test('수행 중심형은 도움 표현을 특이사항·사진 근거로만 쓰도록 보정한다', async () => {
@@ -161,11 +174,12 @@ test('수행 중심형은 도움 표현을 특이사항·사진 근거로만 쓰
   assert.match(sentText(), /'도움을 받아'·'관찰자와 함께'·'설명을 듣고'는 특이사항에 적혀 있거나 사진에 분명히 보일 때만/);
 });
 
-test('기본·상세 관찰형에는 말투 보정 문구가 붙지 않는다', async () => {
-  for (const tone of ['default', 'detailed']) {
-    await call(photoBody({ tone }));
-    assert.doesNotMatch(sentText(), /직접 인용은 특이사항에|'도움을 받아'·'관찰자와 함께'/);
-  }
+test('기본 말투에는 보정 문구가 붙지 않고, 상세 관찰형은 사진 대신 특이사항을 자세히 쓰도록 보정한다', async () => {
+  await call(photoBody({ tone: 'default' }));
+  assert.doesNotMatch(sentText(), /직접 인용은 특이사항에|'도움을 받아'·'관찰자와 함께'|상세 관찰형 보정/);
+  await call(photoBody({ tone: 'detailed' }));
+  assert.match(sentText(), /상세 관찰형 보정: 자세히 풀어 쓰는 대상은 특이사항에 적힌 행동입니다/);
+  assert.doesNotMatch(sentText(), /직접 인용은 특이사항에|'도움을 받아'·'관찰자와 함께'/);
 });
 
 test('사진 모드에서 AI가 거절하면 사진 안내가 담긴 500', async () => {
