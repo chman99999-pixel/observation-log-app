@@ -29,6 +29,7 @@
             <tr><td class="border px-3 py-2">회원가입</td><td class="border px-3 py-2">아이디, 비밀번호, 이름, 이메일</td><td class="border px-3 py-2">회원 식별, 서비스 제공, 고지사항 전달</td></tr>
             <tr><td class="border px-3 py-2">선택 정보</td><td class="border px-3 py-2">소속기관명</td><td class="border px-3 py-2">서비스 이용 통계</td></tr>
             <tr><td class="border px-3 py-2">결제</td><td class="border px-3 py-2">결제 정보(카드사명, 카드번호 뒤 4자리)</td><td class="border px-3 py-2">유료서비스 결제 처리</td></tr>
+            <tr><td class="border px-3 py-2">AI 일지 작성</td><td class="border px-3 py-2">회원이 입력한 활동 메모, 활동 사진(사진 속 인물의 모습 포함), 프로그램 소제목, 특이사항, 작성된 일지</td><td class="border px-3 py-2">관찰일지 문장 생성 (활동 사진은 저장하지 않음)</td></tr>
             <tr><td class="border px-3 py-2">자동 수집</td><td class="border px-3 py-2">서비스 이용 기록, 접속 일시</td><td class="border px-3 py-2">서비스 개선 및 통계 분석</td></tr>
           </tbody>
         </table>
@@ -71,6 +72,23 @@
           <tbody>
             <tr><td class="border px-3 py-2">포트원(PortOne)</td><td class="border px-3 py-2">결제 처리 및 정기결제 관리</td></tr>
             <tr><td class="border px-3 py-2">Supabase</td><td class="border px-3 py-2">데이터 저장 및 관리</td></tr>
+            <tr><td class="border px-3 py-2">Anthropic, PBC (미국)</td><td class="border px-3 py-2">AI 관찰일지 문장 생성</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">제5조의2 (개인정보의 국외 이전)</h2>
+        <p class="mb-2">회사는 AI 관찰일지 작성을 위해 다음과 같이 개인정보를 국외로 이전(처리 위탁)합니다.</p>
+        <table class="w-full border text-sm">
+          <tbody>
+            <tr><td class="border px-3 py-2 bg-gray-50 w-36">이전받는 자</td><td class="border px-3 py-2">Anthropic, PBC (개인정보 문의: privacy@anthropic.com)</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">이전되는 국가</td><td class="border px-3 py-2">미국</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">이전 항목</td><td class="border px-3 py-2">회원이 일지 작성 화면에 입력한 활동 메모, 활동 사진(사진 속 인물의 모습 포함), 프로그램 소제목, 특이사항</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">이전 시기 및 방법</td><td class="border px-3 py-2">일지 작성 버튼을 누를 때마다 암호화된 통신(HTTPS)으로 전송</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">이용 목적</td><td class="border px-3 py-2">AI 관찰일지 문장 생성</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">보유 및 이용 기간</td><td class="border px-3 py-2">Anthropic은 받은 정보와 만든 문장을 최대 30일 이내에 자동 삭제하며, AI 학습에 사용하지 않습니다. 다만 Anthropic의 이용정책 위반 여부를 검토하는 경우 최대 2년간 보관될 수 있습니다.</td></tr>
+            <tr><td class="border px-3 py-2 bg-gray-50">거부 방법 및 효과</td><td class="border px-3 py-2">국외 이전을 원하지 않으면 AI 일지 작성 기능을 사용하지 않으면 됩니다. 이 경우 AI 관찰일지 작성 서비스는 이용할 수 없습니다.</td></tr>
           </tbody>
         </table>
       </section>
@@ -100,6 +118,7 @@
           <li>통신 암호화: HTTPS(SSL/TLS)를 통한 데이터 전송 암호화</li>
           <li>접근 제한: 개인정보에 대한 접근 권한 최소화</li>
           <li>결제 정보 비저장: 카드번호 등 민감한 결제 정보는 회사 서버에 저장하지 않으며, PG사에서 안전하게 처리</li>
+          <li>활동 사진 비저장: AI 일지 작성용 사진은 브라우저에서 크기를 줄이고 촬영 위치 같은 부가정보를 지운 뒤 전송하며, 회사 서버에 저장하지 않음</li>
         </ol>
       </section>
 
