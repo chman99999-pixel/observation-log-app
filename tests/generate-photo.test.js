@@ -116,6 +116,9 @@ test('사진 2장 요청은 사진을 먼저, 지시문을 나중에 담아 보�
   assert.match(text, /\*\*프로그램 소제목:\*\*\n푸드송 알아보기\n/);
   assert.match(text, /\*\*특이사항:\*\*\n가사 카드를 고를 때 도움을 받음\n/);
   assert.match(text, /사진 작성 규칙/);
+  // 소제목을 그대로 활동명 자리에 넣으면 기호가 섞인 제목이 문장에 그대로 들어가 어색하므로, 자연스러운 문장으로 풀어 쓰게 한다
+  assert.match(text, /그대로 옮겨 붙이지 말고/);
+  assert.doesNotMatch(text, /활동명에는 프로그램 소제목을 씁니다/);
   assert.doesNotMatch(text, /입력된 활동 내용/);
   assert.doesNotMatch(text, /undefined|null/);
 });
