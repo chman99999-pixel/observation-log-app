@@ -471,7 +471,9 @@ let state = {
   adminStats: null,
   settings: [],
   mySub: null,
-  mySubLoaded: false
+  mySubLoaded: false,
+  writeMode: 'memo',  // 'memo' | 'photo' (사진으로 작성)
+  photoDraft: { images: [], title: '', notes: '' }  // 사진(JPEG base64)·소제목·특이사항, 화면을 다시 그려도 유지
 };
 
 let authToken = localStorage.getItem('authToken') || sessionStorage.getItem('authToken') || null;
@@ -2093,6 +2095,7 @@ const renderUser = () => {
   const maxUsage = 7;
   const remaining = maxUsage - todayUsage;
   const subDaysLeft = getSubscriptionDaysLeft(state.user);
+  const isPhotoMode = state.writeMode === 'photo';
   const subBadge = (() => {
     if (subDaysLeft === null) return '';
     const expDate = state.user.subscription_end;
@@ -2116,7 +2119,32 @@ const renderUser = () => {
           <p class="text-sm ${remaining <= 2 ? 'text-red-500 font-semibold' : 'text-indigo-500'} text-center mt-2">📊 오늘 사용: ${todayUsage}회 / ${maxUsage}회 (남은 횟수: ${remaining}회)</p>
         </div>
         <div class="space-y-4">
-          <div>
+          <!-- 작성 방식 탭: 메모 / 사진 -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="tabMemo" onclick="setWriteMode('memo')" class="${writeTabClass(!isPhotoMode)}" ${state.loading?'disabled':''}>✍️ 메모로 작성</button>
+            <button id="tabPhoto" onclick="setWriteMode('photo')" class="${writeTabClass(isPhotoMode)}" ${state.loading?'disabled':''}>📷 사진으로 작성 <span class="align-middle text-[10px] font-bold text-white bg-rose-500 px-1.5 py-0.5 rounded-full">NEW</span></button>
+          </div>
+          <div id="photoInput" class="space-y-4 ${isPhotoMode?'':'hidden'}">
+            <div>
+              <label class="block text-sm font-semibold mb-2">활동 사진 <span class="font-normal text-gray-500">(1~2장)</span></label>
+              <div id="photoList" class="flex flex-wrap gap-3">${photoListHtml()}</div>
+              <input type="file" id="photoFile" accept="image/*" multiple class="hidden" onchange="addPhotos(this.files); this.value=''" ${state.loading?'disabled':''}>
+            </div>
+            <div>
+              <label for="photoTitle" class="block text-sm font-semibold mb-2">프로그램 소제목 <span class="text-red-500">*</span> <span class="font-normal text-gray-500">(실제로 어떤 활동을 했는지)</span></label>
+              <input type="text" id="photoTitle" maxlength="100" value="${escHtml(state.photoDraft.title)}" oninput="state.photoDraft.title=this.value" class="w-full px-4 py-3 border rounded-lg" placeholder="예) 푸드송 알아보기" ${state.loading?'disabled':''}>
+            </div>
+            <div>
+              <label for="photoNotes" class="block text-sm font-semibold mb-2">특이사항 <span class="font-normal text-gray-500">(선택 · 그날 이용자의 특이사항을 간단히)</span></label>
+              <textarea id="photoNotes" maxlength="500" oninput="state.photoDraft.notes=this.value" class="w-full px-4 py-3 border rounded-lg h-24" placeholder="예) 가사 카드를 고를 때 도움을 받음, '맛있겠다'라고 말함" ${state.loading?'disabled':''}>${escHtml(state.photoDraft.notes)}</textarea>
+            </div>
+            <div class="p-3 bg-gray-50 border rounded-lg text-sm text-gray-600 space-y-1">
+              <p>🔒 사진은 일지 작성에만 쓰이고 일지해방에 저장되지 않습니다.</p>
+              <p>🙋 이용자(보호자)에게 사진 활용 동의를 받은 사진만 올려 주세요.</p>
+              <p>✏️ AI가 사진 속 한 장면을 보고 쓴 글이라, 사실과 다른 부분은 고쳐서 사용해 주세요.</p>
+            </div>
+          </div>
+          <div id="memoInput" class="${isPhotoMode?'hidden':''}">
             <div class="flex justify-between items-center mb-2">
               <label class="block text-sm font-semibold">활동내용 <span class="font-normal text-gray-500">(관찰내용과 특이사항을 자유롭게 입력)</span></label>
               <button onclick="showExample()" class="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded text-sm font-medium">📖 작성 예시 & 옵션 안내</button>
@@ -4088,6 +4116,8 @@ const logout = () => {
   state.adminStats = null;
   state.mySub = null;
   state.mySubLoaded = false;
+  state.writeMode = 'memo';
+  state.photoDraft = { images: [], title: '', notes: '' };
   render();
 };
 
@@ -4130,7 +4160,157 @@ const restoreOptions = () => {
   if (expertEl) expertEl.checked = lastIncludeExpertView;
 };
 
+// ============ 사진으로 작성 ============
+const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const writeTabClass = (active) => 'py-3 rounded-lg border-2 font-semibold ' +
+  (active ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300');
+
+// 탭은 표시만 바꾼다 (다시 그리면 메모·옵션 입력값이 사라지므로)
+const setWriteMode = (mode) => {
+  state.writeMode = mode;
+  document.getElementById('memoInput').classList.toggle('hidden', mode === 'photo');
+  document.getElementById('photoInput').classList.toggle('hidden', mode !== 'photo');
+  document.getElementById('tabMemo').className = writeTabClass(mode !== 'photo');
+  document.getElementById('tabPhoto').className = writeTabClass(mode === 'photo');
+};
+
+const photoListHtml = () => {
+  const images = state.photoDraft.images;
+  const thumbs = images.map((data, i) => `
+    <div class="relative">
+      <img src="data:image/jpeg;base64,${data}" alt="올린 사진 ${i + 1}" class="w-32 h-32 object-cover rounded-lg border">
+      <button onclick="removePhoto(${i})" aria-label="사진 ${i + 1} 빼기" class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gray-700 hover:bg-gray-900 text-white" ${state.loading?'disabled':''}>✕</button>
+    </div>`).join('');
+  const addButton = images.length < 2 ? `
+    <label for="photoFile" class="w-32 h-32 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-300 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 cursor-pointer">
+      <span class="text-3xl">📷</span>
+      <span class="text-sm font-semibold">사진 올리기</span>
+      <span class="text-xs">${images.length}/2장</span>
+    </label>` : '';
+  return thumbs + addButton;
+};
+
+const refreshPhotoList = () => {
+  const list = document.getElementById('photoList');
+  if (list) list.innerHTML = photoListHtml();
+};
+
+// 긴 변 1,280px·JPEG로 줄여 base64로 돌려준다 (Vercel 요청 한도 4.5MB, 위치정보 같은 EXIF도 빠짐)
+const shrinkPhoto = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';  // 투명한 PNG는 흰 바탕으로
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    resolve(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('사진을 열 수 없음')); };
+  img.src = url;
+});
+
+const addPhotos = async (fileList) => {
+  const files = Array.from(fileList || []);
+  const room = 2 - state.photoDraft.images.length;
+  if (files.length > room) showMsg('사진은 2장까지만 올릴 수 있어요.\n앞의 사진만 넣었습니다.', 'warning');
+  let failed = 0;
+  for (const file of files.slice(0, room)) {
+    try { state.photoDraft.images.push(await shrinkPhoto(file)); }
+    catch (e) { failed++; }
+  }
+  if (failed) showMsg('이 사진은 열 수 없어요.\nJPG로 저장해서 다시 올려 주세요.');
+  refreshPhotoList();
+};
+
+const removePhoto = (i) => {
+  state.photoDraft.images.splice(i, 1);
+  refreshPhotoList();
+};
+
+const generateFromPhotos = async () => {
+  const images = state.photoDraft.images.slice();
+  const title = state.photoDraft.title.trim();
+  const notes = state.photoDraft.notes.trim();
+  if (!images.length) return showMsg('사진을 1장 이상 올려주세요.');
+  if (!title) return showMsg('프로그램 소제목을 입력해주세요.');
+
+  const todayUsage = getTodayUsageCount();
+  if(todayUsage >= 7) {
+    showMsg('😊 오늘 사용 가능한 횟수(7회)를 모두 사용하셨습니다.\n\n내일 다시 이용해 주시면 감사하겠습니다.\n선생님의 노고에 항상 감사드립니다! 🙏', 'warning');
+    return;
+  }
+
+  // 사진·소제목·특이사항은 state에 있고, 메모·처리사항·옵션은 다시 그린 뒤 되살린다
+  const memoText = document.getElementById('activity').value;
+  const needAction = document.getElementById('needAction').checked;
+  const { tone, charCount, includeExpertView } = getSelectedOptions();
+  lastNeedAction = needAction;
+  lastTone = tone;
+  lastCharCount = charCount;
+  lastIncludeExpertView = includeExpertView;
+  const restoreInputs = () => {
+    document.getElementById('activity').value = memoText;
+    document.getElementById('needAction').checked = needAction;
+    restoreOptions();
+  };
+  state.loading = true;
+  render();
+  restoreInputs();
+
+  try {
+    const genHeaders = {'Content-Type': 'application/json'};
+    if (authToken) genHeaders['Authorization'] = `Bearer ${authToken}`;
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: genHeaders,
+      body: JSON.stringify({mode: 'photo', images, title, notes, needAction, model: state.aiModel, tone, charCount: parseInt(charCount), includeExpertView})
+    });
+    // 시간 초과처럼 JSON이 아닌 응답이 오면 안내 문구로 바꾼다
+    const data = await res.json().catch(() => ({ error: `작성하지 못했습니다 (오류 ${res.status}). 잠시 뒤 다시 시도해주세요.` }));
+    if(data.error) {
+      showResult('⚠️ ' + data.error, '', '');
+    } else {
+      const result = data.result || '';
+      let obs = result, act = '';
+      if(result.includes('[관찰일지]') && result.includes('[처리사항]')) {
+        obs = (result.match(/\[관찰일지\]\s*([\s\S]*?)\s*\[처리사항]/) || [])[1]?.trim() || '';
+        act = (result.match(/\[처리사항\]\s*([\s\S]*)$/) || [])[1]?.trim() || '';
+      } else if(result.includes('[관찰일지]')) {
+        obs = result.replace('[관찰일지]', '').trim();
+      }
+
+      const logData = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString('ko-KR'),
+        time: new Date().toLocaleTimeString('ko-KR'),
+        user_id: state.user.id,
+        user_name: state.user.name,
+        input: `[사진 ${images.length}장] ${title}` + (notes ? `\n특이사항: ${notes}` : ''),
+        observation: obs,
+        action: act
+      };
+      await api('addLog', logData);
+      state.logs.unshift(logData);
+      showResult('', obs, act);
+    }
+  } catch(e) {
+    showResult('⚠️ 네트워크 오류: ' + e.message, '', '');
+  }
+
+  state.loading = false;
+  render();
+  restoreInputs();
+};
+
 const generate = async () => {
+  if (state.writeMode === 'photo') return generateFromPhotos();
   const activity = document.getElementById('activity').value;
   const needAction = document.getElementById('needAction').checked;
   if(!activity) return showMsg('활동내용을 입력해주세요.');
@@ -4202,6 +4382,7 @@ const generate = async () => {
 };
 
 const regenerate = () => {
+  if (state.writeMode === 'photo') return generateFromPhotos();  // 사진·소제목·특이사항이 그대로 남아 있음
   if(!lastActivity) return showMsg('이전 입력 내용이 없습니다.');
   document.getElementById('activity').value = lastActivity;
   document.getElementById('needAction').checked = lastNeedAction;
