@@ -125,6 +125,16 @@ test('사진 2장 요청은 사진을 먼저, 지시문을 나중에 담아 보�
   assert.doesNotMatch(text, /undefined|null/);
 });
 
+test('소제목 앞에 붙은 장소 이름은 "~에서"로 풀어 쓰게 한다', async () => {
+  // '국립생태원-열대기후 전시관람 및 체험'의 '국립생태원'처럼 앞말이 활동한 장소일 때가 있어, 도구·활동 분류와 함께 장소를 푸는 법도 알려 준다
+  await call(photoBody({ title: '국립생태원-열대기후 전시관람 및 체험' }));
+  const text = sentText();
+  assert.match(text, /활동한 장소·기관 이름이면 '~에서'로/);
+  assert.match(text, /도구·앱 이름이면 '~를 이용해서'로/);
+  assert.match(text, /활동 분류면 '~ 활동으로'/);
+  assert.match(text, /\*\*프로그램 소제목:\*\*\n국립생태원-열대기후 전시관람 및 체험\n/);
+});
+
 test('특이사항을 비우면 (없음)으로 보낸다', async () => {
   for (const notes of ['', '   ', undefined, null]) {
     const res = await call(photoBody({ notes }));
