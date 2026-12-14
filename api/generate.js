@@ -15,7 +15,28 @@ export default async function handler(req, res) {
   }
 
   const { activity, needAction, model, tone, charCount, includeExpertView } = req.body;
-  if (!activity) return res.status(400).json({ error: '활동내용을 입력해주세요.' });
+
+  // 사진 모드: 사진 1~2장 + 프로그램 소제목 + 특이사항으로 작성 (mode가 없으면 기존 메모 작성 그대로)
+  const { mode, images, title, notes } = req.body;
+  const isPhoto = mode === 'photo';
+  if (isPhoto) {
+    // 사진은 토큰 비용이 커서 전환기 예외 없이 로그인 필수
+    if (!authUser) return res.status(401).json({ error: '사진으로 작성하려면 로그인이 필요합니다. 다시 로그인해 주세요.' });
+    if (!Array.isArray(images) || images.length < 1 || images.length > 2) {
+      return res.status(400).json({ error: '사진은 1장 또는 2장을 올려 주세요.' });
+    }
+    // 브라우저에서 JPEG로 줄여 보내므로 JPEG(base64가 '/9j/'로 시작)만 장당 1.5MB까지 받는다 (Vercel 요청 한도 4.5MB)
+    if (images.some(img => typeof img !== 'string' || !img.startsWith('/9j/') || img.length > 1_500_000)) {
+      return res.status(400).json({ error: '사진을 읽을 수 없습니다. 사진을 다시 올려 주세요.' });
+    }
+    if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: '프로그램 소제목을 입력해주세요.' });
+    if (title.trim().length > 100) return res.status(400).json({ error: '프로그램 소제목은 100자 이내로 입력해주세요.' });
+    if (notes != null && (typeof notes !== 'string' || notes.trim().length > 500)) {
+      return res.status(400).json({ error: '특이사항은 500자 이내로 입력해주세요.' });
+    }
+  } else if (!activity) {
+    return res.status(400).json({ error: '활동내용을 입력해주세요.' });
+  }
 
   const MODEL_MAP = {
     'haiku': 'claude-haiku-5-5',
@@ -95,7 +116,46 @@ export default async function handler(req, res) {
    - 관찰한 행동과 사실만 서술하세요
    - "~을 나타냈습니다", "~을 표현했습니다" 같은 평가성 표현을 쓰지 마세요`;
 
-  const prompt = `당신은 성인 발달장애인 주간활동센터 '감사합니다'의 사회복지사입니다. 아래 구어체 활동 내용을 전문적인 관찰일지로 작성해주세요.
+  // 사진 모드 전용: 첫 지시문, 사진 작성 규칙(말투 보정 포함), 입력부를 바꾼다. 메모 모드 프롬프트는 그대로
+  const taskLine = isPhoto
+    ? '첨부한 활동 사진과 아래 프로그램 소제목·특이사항을 바탕으로 이용자 한 명의 전문적인 관찰일지를 작성해주세요.'
+    : '아래 구어체 활동 내용을 전문적인 관찰일지로 작성해주세요.';
+
+  // 사진으로는 말과 도움 여부를 알 수 없어, 인용·도움 표현이 필수인 말투는 근거가 있을 때만 쓰게 보정한다
+  const photoToneNote = toneConfig === TONE_MAP.vivid
+    ? `\n   - 생동감 서술형 보정: 직접 인용은 특이사항에 이용자가 실제로 한 말이 적혀 있을 때만 그 말 그대로 1회 씁니다. 적힌 말이 없으면 인용 없이 동작 묘사로 생동감을 살리세요`
+    : toneConfig === TONE_MAP.support
+      ? `\n   - 수행 중심형 보정: '도움을 받아'·'관찰자와 함께'·'설명을 듣고'는 특이사항에 적혀 있거나 사진에 분명히 보일 때만 씁니다`
+      : '';
+
+  const photoRulesBlock = isPhoto ? `
+
+13. **📷 사진 작성 규칙 (위 규칙과 다르면 이 규칙을 따르세요)**
+   - 활동명에는 프로그램 소제목을 씁니다
+   - 사진에서 실제로 보이는 활동 장면(재료, 도구, 동작, 자세)과 특이사항에 적힌 사실만 근거로 씁니다
+   - 사진은 한순간입니다. 사진에 없는 사건, 말, 활동 전후의 과정과 결과를 지어내지 마세요
+   - 한 사람이 중심인 사진이면 그 사람을 이용자로 봅니다. 여러 사람이 비슷하게 찍혔으면 특정 인물의 행동·표정을 단정하지 말고 함께 한 활동 과정 위주로 씁니다
+   - 사진 속 다른 사람은 꼭 필요할 때만 언급하고, 누구인지 확실하지 않으면 쓰지 않습니다
+   - 외모, 옷차림, 신체 특징, 장애 특성은 쓰지 마세요
+   - 사진 속 글자(이름표, 서류, 화면 등)를 옮겨 적지 마세요
+   - 표정은 사진에서 분명히 보일 때만 씁니다
+   - 특이사항은 빠뜨리지 말고 사실 그대로 반영합니다. 사진과 특이사항이 다르면 특이사항을 따릅니다
+   - 사진이 흐리거나 소제목과 맞지 않아 보이면 소제목·특이사항과 확실히 보이는 것만으로 쓰세요. 이때는 글자 수가 조금 모자라도 괜찮습니다${photoToneNote}` : '';
+
+  const inputBlock = isPhoto
+    ? `**프로그램 소제목:**
+${title.trim()}
+
+**특이사항:**
+${(notes || '').trim() || '(없음)'}
+
+위 사진과 내용을 바탕으로 규칙에 맞게 관찰일지로 작성해주세요. 다른 설명 없이 요청된 형식대로만 출력하세요.`
+    : `**입력된 활동 내용:**
+${activity}
+
+위 내용을 규칙에 맞게 관찰일지로 작성해주세요. 다른 설명 없이 요청된 형식대로만 출력하세요.`;
+
+  const prompt = `당신은 성인 발달장애인 주간활동센터 '감사합니다'의 사회복지사입니다. ${taskLine}
 
 **작성 규칙:**
 
@@ -150,12 +210,17 @@ ${expertViewBlock}
    - 관찰일지: ${charCountText}
 
 12. **출력 형식**
-   ${needAction ? '- [관찰일지]\n   (관찰 내용)\n   \n   [처리사항]\n   (처리사항 내용)' : '- 관찰일지 내용만 출력하세요.\n   - [관찰일지] 태그도 사용하지 마세요.\n   - 바로 내용만 작성하세요.'}
+   ${needAction ? '- [관찰일지]\n   (관찰 내용)\n   \n   [처리사항]\n   (처리사항 내용)' : '- 관찰일지 내용만 출력하세요.\n   - [관찰일지] 태그도 사용하지 마세요.\n   - 바로 내용만 작성하세요.'}${photoRulesBlock}
 
-**입력된 활동 내용:**
-${activity}
+${inputBlock}`;
 
-위 내용을 규칙에 맞게 관찰일지로 작성해주세요. 다른 설명 없이 요청된 형식대로만 출력하세요.`;
+  // 사진 모드는 사진들을 먼저, 지시문을 나중에 담는다 (이미지를 글보다 앞에 둘 때 결과가 가장 좋음)
+  const content = isPhoto
+    ? [
+        ...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+        { type: 'text', text: prompt }
+      ]
+    : prompt;
 
   // 생각(thinking)이 기본으로 켜진 5.5 세대 모델
   const isGen55 = ['claude-haiku-5-5', 'claude-sonnet-5-5'].includes(selectedModel);
@@ -174,13 +239,15 @@ ${activity}
         // 생각 깊이를 low로 낮춰 비용·속도를 유지하고, 한도는 넉넉히 잡아 일지가 잘리지 않게 한다.
         max_tokens: isGen55 ? 4000 : 1000,
         ...(isGen55 && { output_config: { effort: 'low' } }),
-        messages: [{ role: "user", content: prompt }]
+        messages: [{ role: "user", content }]
       })
     });
     const data = await response.json();
     if (data.error) return res.status(500).json({ error: data.error.message });
     if (data.stop_reason === 'refusal') {
-      return res.status(500).json({ error: '일지를 생성하지 못했습니다. 메모 내용을 조금 바꿔 다시 시도해주세요.' });
+      return res.status(500).json({ error: isPhoto
+        ? '일지를 생성하지 못했습니다. 다른 사진을 쓰거나 소제목·특이사항을 조금 바꿔 다시 시도해주세요.'
+        : '일지를 생성하지 못했습니다. 메모 내용을 조금 바꿔 다시 시도해주세요.' });
     }
     // 생각(thinking) 블록이 앞에 올 수 있으므로 첫 블록이 아니라 텍스트 블록을 찾아 읽는다
     const textBlock = (data.content || []).find(b => b.type === 'text');

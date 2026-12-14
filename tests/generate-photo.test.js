@@ -1,0 +1,169 @@
+// api/generate.js 사진 모드(사진 1~2장 + 소제목 + 특이사항)의 입력 검증과 AI 요청 형식을 검사하는 테스트
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
+
+const TEST_SECRET = 'test-jwt-secret';
+process.env.JWT_SECRET = TEST_SECRET;
+process.env.ANTHROPIC_API_KEY = 'test-key';
+
+// Anthropic으로 가는 요청을 가로채 기록하고 정해 둔 응답을 돌려준다
+let apiCalls = [];
+let apiReply;
+globalThis.fetch = async (url, init = {}) => {
+  apiCalls.push({ url: String(url), body: JSON.parse(init.body) });
+  return new Response(JSON.stringify(apiReply), { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+
+const { default: handler } = await import('../api/generate.js');
+
+const TOKEN = jwt.sign({ id: 'u1', name: '선생님', role: 'user' }, TEST_SECRET, { expiresIn: '1h' });
+const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD' + 'A'.repeat(100); // JPEG 파일 시작(FF D8 FF)의 base64
+const JPEG2 = '/9j/' + 'B'.repeat(100);
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+
+const photoBody = (over = {}) => ({
+  mode: 'photo', images: [JPEG], title: '푸드송 알아보기', notes: '',
+  needAction: false, model: 'haiku', tone: 'default', charCount: 140, includeExpertView: true,
+  ...over,
+});
+
+const call = async (body, { token = TOKEN, reply } = {}) => {
+  apiCalls = [];
+  apiReply = reply || { content: [{ type: 'text', text: '관찰 내용' }], stop_reason: 'end_turn' };
+  const req = { method: 'POST', body, headers: token ? { authorization: `Bearer ${token}` } : {} };
+  const res = {
+    statusCode: 200,
+    body: undefined,
+    setHeader() {},
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.body = data; return this; },
+    end() { return this; },
+  };
+  await handler(req, res);
+  return res;
+};
+
+const sentText = () => apiCalls[0].body.messages[0].content.at(-1).text;
+
+test('사진 모드는 로그인 토큰이 없으면 401이고 AI를 부르지 않는다', async () => {
+  const res = await call(photoBody(), { token: null });
+  assert.equal(res.statusCode, 401);
+  assert.ok(res.body.error);
+  assert.equal(apiCalls.length, 0);
+});
+
+test('사진 모드는 서명이 맞지 않는 토큰도 401', async () => {
+  const res = await call(photoBody(), { token: jwt.sign({ id: 'u1' }, 'other-secret') });
+  assert.equal(res.statusCode, 401);
+  assert.equal(apiCalls.length, 0);
+});
+
+// [이름, 바꿀 입력, 오류 문구에 들어가야 할 말]
+const INVALID = [
+  ['사진 0장', { images: [] }, /사진/],
+  ['사진 3장', { images: [JPEG, JPEG, JPEG] }, /사진/],
+  ['사진 목록이 배열이 아님', { images: JPEG }, /사진/],
+  ['사진 값이 글자가 아님', { images: [123] }, /사진/],
+  ['JPEG가 아닌 사진', { images: [PNG] }, /사진/],
+  ['1.5MB를 넘는 사진', { images: ['/9j/' + 'A'.repeat(1_500_000)] }, /사진/],
+  ['소제목 없음', { title: undefined }, /소제목/],
+  ['소제목이 빈칸뿐', { title: '   ' }, /소제목/],
+  ['소제목이 글자가 아님', { title: 123 }, /소제목/],
+  ['소제목 101자', { title: '가'.repeat(101) }, /소제목/],
+  ['특이사항 501자', { notes: '가'.repeat(501) }, /특이사항/],
+  ['특이사항이 글자가 아님', { notes: { text: '메모' } }, /특이사항/],
+];
+for (const [name, over, message] of INVALID) {
+  test(`사진 모드 입력 검증 400 — ${name}`, async () => {
+    const res = await call(photoBody(over));
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error, message);
+    assert.equal(apiCalls.length, 0);
+  });
+}
+
+test('사진 모드 경계값 — 사진 2장, 소제목 100자, 특이사항 500자는 통과', async () => {
+  const res = await call(photoBody({ images: [JPEG, JPEG2], title: '가'.repeat(100), notes: '나'.repeat(500) }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(apiCalls.length, 1);
+});
+
+test('사진 2장 요청은 사진을 먼저, 지시문을 나중에 담아 보낸다', async () => {
+  const res = await call(photoBody({
+    images: [JPEG, JPEG2],
+    title: '  푸드송 알아보기  ',
+    notes: ' 가사 카드를 고를 때 도움을 받음 ',
+  }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { result: '관찰 내용' });
+  assert.equal(apiCalls.length, 1);
+
+  const sent = apiCalls[0].body;
+  assert.equal(apiCalls[0].url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(sent.model, 'claude-haiku-5-5');
+  assert.equal(sent.max_tokens, 4000);
+  assert.deepEqual(sent.output_config, { effort: 'low' });
+  assert.equal(sent.messages.length, 1);
+
+  const content = sent.messages[0].content;
+  assert.equal(content.length, 3);
+  assert.deepEqual(content[0], { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: JPEG } });
+  assert.deepEqual(content[1], { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: JPEG2 } });
+  assert.equal(content[2].type, 'text');
+
+  const text = content[2].text;
+  assert.match(text, /\*\*프로그램 소제목:\*\*\n푸드송 알아보기\n/);
+  assert.match(text, /\*\*특이사항:\*\*\n가사 카드를 고를 때 도움을 받음\n/);
+  assert.match(text, /사진 작성 규칙/);
+  assert.doesNotMatch(text, /입력된 활동 내용/);
+  assert.doesNotMatch(text, /undefined|null/);
+});
+
+test('특이사항을 비우면 (없음)으로 보낸다', async () => {
+  for (const notes of ['', '   ', undefined, null]) {
+    const res = await call(photoBody({ notes }));
+    assert.equal(res.statusCode, 200, `notes=${JSON.stringify(notes)}`);
+    assert.match(sentText(), /\*\*특이사항:\*\*\n\(없음\)\n/);
+  }
+});
+
+test('사진 모드에서도 관리자 설정 모델(sonnet)과 처리사항·글자 수 옵션이 적용된다', async () => {
+  await call(photoBody({ model: 'sonnet', needAction: true, charCount: 160 }));
+  assert.equal(apiCalls[0].body.model, 'claude-sonnet-5-5');
+  const text = sentText();
+  assert.match(text, /처리사항을 반드시 포함/);
+  assert.match(text, /관찰일지: 160자 내외/);
+});
+
+test('생동감 서술형은 특이사항에 적힌 말만 인용하도록 보정한다', async () => {
+  await call(photoBody({ tone: 'vivid' }));
+  assert.match(sentText(), /직접 인용은 특이사항에 이용자가 실제로 한 말이 적혀 있을 때만/);
+});
+
+test('수행 중심형은 도움 표현을 특이사항·사진 근거로만 쓰도록 보정한다', async () => {
+  await call(photoBody({ tone: 'support' }));
+  assert.match(sentText(), /'도움을 받아'·'관찰자와 함께'·'설명을 듣고'는 특이사항에 적혀 있거나 사진에 분명히 보일 때만/);
+});
+
+test('기본·상세 관찰형에는 말투 보정 문구가 붙지 않는다', async () => {
+  for (const tone of ['default', 'detailed']) {
+    await call(photoBody({ tone }));
+    assert.doesNotMatch(sentText(), /직접 인용은 특이사항에|'도움을 받아'·'관찰자와 함께'/);
+  }
+});
+
+test('사진 모드에서 AI가 거절하면 사진 안내가 담긴 500', async () => {
+  const res = await call(photoBody(), { reply: { content: [], stop_reason: 'refusal' } });
+  assert.equal(res.statusCode, 500);
+  assert.match(res.body.error, /사진/);
+});
+
+test('메모 모드(기존)는 토큰 없이도 되고, 지시문 하나만 글자로 보낸다', async () => {
+  const res = await call({ activity: '오이를 썰었어', tone: 'default' }, { token: null });
+  assert.equal(res.statusCode, 200);
+  const content = apiCalls[0].body.messages[0].content;
+  assert.equal(typeof content, 'string');
+  assert.match(content, /\*\*입력된 활동 내용:\*\*\n오이를 썰었어\n/);
+  assert.doesNotMatch(content, /사진/);
+});

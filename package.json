@@ -2,6 +2,9 @@
   "name": "observation-log-app",
   "version": "1.0.1",
   "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
     "bcryptjs": "^2.4.3",
