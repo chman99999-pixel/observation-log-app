@@ -708,6 +708,83 @@ const closeExample = () => {
   if(modal) modal.remove();
 };
 
+// ===== 공지 팝업: '사진으로 작성' 새 기능 소개 (일지해방 카드를 누르면 2026-12-17까지만 표시) =====
+const PHOTO_NOTICE_LAST_DAY = '2026-12-17';           // 한국 날짜로 이날까지 띄우고, 지나면 저절로 안 뜸
+const PHOTO_NOTICE_HIDE_KEY = 'photoNoticeHiddenOn';  // '오늘 하루 보지 않기'를 누른 날짜 (YYYY-MM-DD)
+
+const showPhotoNotice = () => {
+  const today = todayKST();
+  if (today > PHOTO_NOTICE_LAST_DAY || document.getElementById('photoNoticeModal')) return;
+  try { if (localStorage.getItem(PHOTO_NOTICE_HIDE_KEY) === today) return; } catch (e) {}  // 저장소를 못 쓰는 브라우저는 그냥 띄움
+  const modal = document.createElement('div');
+  modal.id = 'photoNoticeModal';
+  modal.innerHTML = `
+    <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onclick="if(event.target===this)closePhotoNotice()">
+      <div class="bg-white rounded-3xl max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl" style="word-break:keep-all;">
+        <div class="overflow-y-auto min-h-0">
+          <div class="relative">
+            <img src="/images/hero_bg.jpg" alt="서류에 묻혀 있던 선생님이 이용자 곁에서 웃는 모습" class="w-full h-48 object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-indigo-900/90 via-indigo-900/20 to-transparent"></div>
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-rose-500 text-white text-sm font-extrabold shadow">✨ NEW 업데이트</span>
+            <button onclick="closePhotoNotice()" aria-label="닫기" class="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/60 text-white text-2xl leading-none">&times;</button>
+            <div class="absolute bottom-4 left-5 right-5 text-white">
+              <p class="text-sm font-semibold text-sky-200">일지해방이 업그레이드됐어요</p>
+              <h3 class="text-[26px] font-extrabold leading-tight mt-1">사진 한 장이면<br>관찰일지 끝! 📷</h3>
+            </div>
+          </div>
+          <div class="p-5 space-y-5">
+            <p class="text-base text-gray-700 leading-relaxed">수업 사진 1~2장과 <strong class="text-gray-900">프로그램 소제목</strong>만 넣으세요. AI가 사진 속 장면을 보고 관찰일지를 써 드려요. 이제 메모를 길게 쓰지 않아도 됩니다.</p>
+            <div class="rounded-2xl bg-gradient-to-br from-sky-50 to-indigo-50 border border-indigo-100 p-4">
+              <p class="text-sm font-extrabold text-indigo-600 mb-3">이렇게 써 드려요</p>
+              <div class="flex items-center gap-4">
+                <img src="/images/photo_notice_sample.jpg" alt="공원에서 책을 읽는 이용자 예시 사진" class="w-28 h-[84px] object-cover rounded-lg shadow-md ring-4 ring-white -rotate-3 flex-shrink-0">
+                <div class="min-w-0">
+                  <p class="text-sm text-gray-500">① 사진 1장 올리고</p>
+                  <p class="text-sm text-gray-500 mt-1">② 소제목 입력</p>
+                  <p class="inline-block mt-1 px-2 py-1 rounded-md bg-white shadow-sm text-base font-bold text-gray-900">공원에서 책 읽기</p>
+                </div>
+              </div>
+              <p class="text-center text-indigo-500 text-sm font-bold my-3">▼ AI가 바로 작성</p>
+              <div class="bg-white rounded-xl p-4 shadow-sm border border-indigo-100">
+                <p class="text-sm font-extrabold text-indigo-600 mb-1">③ 완성된 관찰일지</p>
+                <p class="text-[15px] text-gray-700 leading-relaxed">공원에서 책 읽기 활동을 하는 시간을 가졌습니다. 이용자는 무릎 위에 책을 펼쳐 들고 글을 읽었습니다. 나무 곁에 앉아 고개를 들어 주변을 바라보고, 연못과 건물이 보이는 공원 풍경 속에서 책을 든 채 머물렀습니다. 미소를 띤 밝은 표정을 지으며 활동을 이어 갔습니다.</p>
+              </div>
+              <p class="text-xs text-gray-500 mt-2">* 위 예시 사진으로 일지해방이 실제로 쓴 글이에요</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-xl bg-gray-50 py-3 px-1"><div class="text-2xl">⏱️</div><p class="text-sm font-bold text-gray-700 mt-1">10초 안팎</p></div>
+              <div class="rounded-xl bg-gray-50 py-3 px-1"><div class="text-2xl">🗣️</div><p class="text-sm font-bold text-gray-700 mt-1">말투 4가지<br>그대로</p></div>
+              <div class="rounded-xl bg-gray-50 py-3 px-1"><div class="text-2xl">🔒</div><p class="text-sm font-bold text-gray-700 mt-1">사진은<br>저장 안 함</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-gray-100 px-5 pt-4 pb-1 bg-white">
+          <button onclick="startPhotoFromNotice()" class="w-full py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-700 hover:to-sky-600 text-white text-lg font-extrabold shadow-lg">📷 지금 사진으로 써 보기</button>
+          <div class="flex justify-between">
+            <button onclick="closePhotoNotice(true)" class="px-1 py-3 text-base text-gray-500 hover:text-gray-700">오늘 하루 보지 않기</button>
+            <button onclick="closePhotoNotice()" class="px-1 py-3 text-base text-gray-500 hover:text-gray-700">닫기</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+};
+
+const closePhotoNotice = (hideToday) => {
+  if (hideToday) { try { localStorage.setItem(PHOTO_NOTICE_HIDE_KEY, todayKST()); } catch (e) {} }
+  const modal = document.getElementById('photoNoticeModal');
+  if (modal) modal.remove();
+};
+
+// 팝업의 '지금 사진으로 써 보기': 팝업을 닫고 일지 화면을 사진으로 작성 탭으로 바꾼다
+const startPhotoFromNotice = () => {
+  closePhotoNotice();
+  const tab = document.getElementById('tabPhoto');
+  if (!tab) return;  // 일지 입력 화면이 아니면(구독 만료 안내 등) 닫기만 한다
+  setWriteMode('photo');
+  tab.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
 // ===== 랜딩 페이지 (리뉴얼) =====
 const renderLanding = () => {
   const plans = state.plans.filter(p => p.is_active).length > 0
@@ -1619,7 +1696,7 @@ const renderHub = () => {
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
 
           <!-- 일지해방 -->
-          <div onclick="state.tab='dashboard';render()"
+          <div onclick="state.tab='dashboard';render();showPhotoNotice()"
                class="bg-white rounded-2xl shadow-md p-6 cursor-pointer hover:shadow-xl hover:-translate-y-1 transition-all duration-200 border-2 border-transparent hover:border-sky-300 flex flex-col">
             <img src="/images/logo_ilgi.jpg" alt="일지해방" class="w-[120px] h-[120px] rounded-full object-cover shadow-sm mb-4">
             <h2 class="text-lg font-bold text-gray-800 mb-1">일지 해방</h2>
